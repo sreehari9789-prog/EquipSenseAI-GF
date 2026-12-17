@@ -1,0 +1,18 @@
+{
+  "name": "equipsense-ai",
+  "description": "EquipSense AI industrial maintenance intelligence platform",
+  "version": "1.0.0",
+  "scripts": {
+    "install:all": "npm install && cd server && npm install && cd ../client && npm install",
+    "dev": "concurrently -k -p \"[{name}]\" -n \"SERVER,CLIENT\" -c \"cyan.bold,green.bold\" \"npm run dev:server\" \"npm run dev:client\"",
+    "dev:server": "cd server && npm run dev",
+    "dev:client": "cd client && npm run dev",
+    "build": "cd server && npm run build && cd ../client && npm run build",
+    "test": "cd server && npm run test && cd ../client && npm run test",
+    "seed": "cd server && npm run seed",
+    "eval:rag": "cd server && npm run eval:rag"
+  },
+  "devDependencies": {
+    "concurrently": "^8.2.2"
+  }
+}

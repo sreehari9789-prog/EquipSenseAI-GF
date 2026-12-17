@@ -1,0 +1,140 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --bg: #0B1220;
+  --panel: #121B2E;
+  --panel-elevated: #17233B;
+  --line: #22304A;
+  --text: #E8EEF8;
+  --muted: #9DB0CE;
+  --accent-amber: #FFB020;
+  --accent-teal: #1FD1B5;
+  --danger: #FF5C5C;
+  --info: #5AA9FF;
+  --grid-line: rgba(90, 169, 255, 0.06);
+  --grid-major: rgba(31, 209, 181, 0.08);
+  --focus-glow: 0 0 0 3px rgba(255, 176, 32, 0.45);
+  --root-font-size: 17px;
+}
+
+html[data-theme='light'] {
+  --bg: #EEF3FA;
+  --panel: #FFFFFF;
+  --panel-elevated: #F8FAFD;
+  --line: #CBD5E1;
+  --text: #0B1220;
+  --muted: #334155;
+  --accent-amber: #B45309;
+  --accent-teal: #0F766E;
+  --danger: #B91C1C;
+  --info: #1D4ED8;
+  --grid-line: rgba(15, 23, 42, 0.05);
+  --grid-major: rgba(15, 118, 110, 0.07);
+  --focus-glow: 0 0 0 3px rgba(180, 83, 9, 0.35);
+}
+
+html {
+  font-size: var(--root-font-size, 17px);
+  font-family: 'Inter', system-ui, sans-serif;
+  line-height: 1.6;
+  background-color: var(--bg);
+  color: var(--text);
+}
+
+body {
+  background-color: var(--bg);
+  color: var(--text);
+  line-height: 1.6;
+}
+
+.blueprint-bg {
+  background-color: var(--bg);
+  background-image:
+    linear-gradient(to right, var(--grid-line) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--grid-line) 1px, transparent 1px),
+    linear-gradient(to right, var(--grid-major) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--grid-major) 1px, transparent 1px);
+  background-size: 24px 24px, 24px 24px, 120px 120px, 120px 120px;
+}
+
+h1, h2, h3, .font-display {
+  font-family: 'Space Grotesk', system-ui, sans-serif;
+}
+
+.font-mono, code, pre {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+}
+
+/* Corner-bracket industrial blueprint card */
+.bp-card {
+  position: relative;
+  background-color: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
+}
+
+.bp-card::before,
+.bp-card::after {
+  content: '';
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  pointer-events: none;
+  border-color: var(--accent-teal);
+  opacity: 0.65;
+}
+
+.bp-card::before {
+  top: -1px;
+  left: -1px;
+  border-top: 2px solid;
+  border-left: 2px solid;
+  border-top-left-radius: 0.75rem;
+}
+
+.bp-card::after {
+  bottom: -1px;
+  right: -1px;
+  border-bottom: 2px solid;
+  border-right: 2px solid;
+  border-bottom-right-radius: 0.75rem;
+}
+
+/* Accessible focus ring with soft amber glow */
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid var(--accent-amber);
+  outline-offset: 2px;
+  box-shadow: var(--focus-glow);
+}
+
+/* 48px minimum tap target utility */
+.tap-target {
+  min-height: 48px;
+  min-width: 48px;
+}
+
+/* Blueprint skeleton loader */
+.bp-skeleton {
+  background: linear-gradient(90deg, var(--panel) 25%, var(--panel-elevated) 50%, var(--panel) 75%);
+  background-size: 200% 100%;
+  animation: bpShimmer 1.6s infinite linear;
+}
+
+@keyframes bpShimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
