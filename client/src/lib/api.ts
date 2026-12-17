@@ -285,6 +285,23 @@ export const api = {
       body: JSON.stringify({ notes }),
     }),
   getReports: () => request<{ reports: MaintenanceReport[] }>('/api/maintenance/reports'),
+  async downloadReportPdfBlob(report: MaintenanceReport): Promise<Blob> {
+    const token = useAppStore.getState().token;
+    const res = await fetch('/api/reports/pdf', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: JSON.stringify(report),
+    });
+    if (!res.ok) {
+      if (res.status === 401) useAppStore.getState().logout();
+      const text = await res.text();
+      throw new Error(text || 'Failed to download PDF report');
+    }
+    return res.blob();
+  },
 
   // Knowledge Library
   getKnowledgeDocs: (type?: string, equipmentType?: string) => {

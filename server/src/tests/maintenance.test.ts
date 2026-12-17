@@ -162,6 +162,19 @@ describe('EquipSense AI Full-Stack Backend Suite', () => {
     expect(pdfRes.status).toBe(200);
     expect(pdfRes.headers['content-type']).toContain('application/pdf');
     expect(pdfRes.body.slice(0, 4).toString()).toBe('%PDF');
+
+    const statelessPdf = await request(app)
+      .post('/api/reports/pdf')
+      .set('Authorization', `Bearer ${techToken}`)
+      .send({
+        id: 'RPT-STATELESS-TEST',
+        title: 'Stateless Serverless Report',
+        report_type: 'Shift Handover',
+        content: '# Shift Handover\n- Verified stateless PDF generation.',
+      });
+    expect(statelessPdf.status).toBe(200);
+    expect(statelessPdf.headers['content-type']).toContain('application/pdf');
+    expect(statelessPdf.body.slice(0, 4).toString()).toBe('%PDF');
   });
 
   it('records feedback and computes AI Quality analytics', async () => {

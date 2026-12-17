@@ -51,6 +51,55 @@ export async function initializeAndSeed(forceReseed = false): Promise<{
     for (const sc of SEED_SAFETY_CHECKLISTS) await repo.saveSafetyChecklist(sc);
     for (const al of SEED_ALERTS) await repo.upsertAlert(al);
 
+    const existingReports = await repo.listReports();
+    if (existingReports.length === 0 || forceReseed) {
+      await repo.saveReport({
+        id: 'RPT-SEED-01',
+        equipment_id: 'EQ-1003',
+        equipment_name: 'Hydraulic Press H-40',
+        report_type: 'Condition assessment',
+        title: 'Condition assessment — Hydraulic Press H-40',
+        content: [
+          '# Condition assessment — Hydraulic Press H-40 (EQ-1003)',
+          'Sample Data Report · Pre-seeded Control Room Baseline',
+          '',
+          '## Equipment Condition Summary',
+          '- **Asset & Model:** EQ-1003 · ForceHydro HP-400 (Sample)',
+          '- **Status & Health:** CRITICAL (39/100)',
+          '- **Telemetry (Sample Data):** Vibration 11.6 mm/s · Temperature 91.8°C · Pressure 184 bar',
+          '',
+          '## Recommended Follow-Up',
+          '- Execute LOTO and depressurize accumulator to 0.0 bar before inspecting FH-FLT-RET return filter and FH-RLF-210 relief valve.',
+          '',
+          '> Verify all procedures, measurements, and isolation steps with qualified personnel and approved site procedures before performing maintenance. All manual values are sample data.',
+        ].join('\n'),
+        created_by: 'Priya Menon',
+        created_at: new Date().toISOString(),
+      });
+      await repo.saveReport({
+        id: 'RPT-SEED-02',
+        equipment_id: null,
+        equipment_name: 'Plant Fleet',
+        report_type: 'Shift Handover',
+        title: 'Shift Handover Summary — Baseline Shift',
+        content: [
+          '# Shift Handover Brief — EquipSense AI Control Room',
+          'Sample Data Handover · Prepared by: Priya Menon',
+          '',
+          '## 1. Fleet Status Summary (Sample Data)',
+          '- Monitored assets: 14 across 8 equipment classes.',
+          '- Critical priority: Hydraulic Press H-40 (EQ-1003) and Instrument Air Compressor C-202 (EQ-1010).',
+          '',
+          '## 2. Safety & LOTO Gate Reminder',
+          '- Enforce LOTO zero-energy verification in Safety Center before moving work orders to In Progress.',
+          '',
+          '> Verify all procedures, measurements, and isolation steps with qualified personnel and approved site procedures before performing maintenance. All manual values are sample data.',
+        ].join('\n'),
+        created_by: 'Priya Menon',
+        created_at: new Date().toISOString(),
+      });
+    }
+
     const existingHistory = await repo.getTelemetryHistory('EQ-1003', 5);
     if (existingHistory.length === 0 || forceReseed) {
       const readings = buildHistoricalTelemetry(SEED_EQUIPMENT);

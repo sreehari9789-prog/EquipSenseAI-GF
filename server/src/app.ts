@@ -21,6 +21,7 @@ import { voiceRouter } from './routes/voice.js';
 import { initializeAndSeed } from './seed/run.js';
 
 export const app = express();
+app.set('trust proxy', 1);
 
 // Auto-seed in memory or MySQL before serving requests (safe & idempotent for tests & direct app imports)
 let bootPromise: Promise<unknown> | null = null;

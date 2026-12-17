@@ -14,6 +14,7 @@ export const ReportsPage: React.FC = () => {
   const [reportType, setReportType] = useState('Condition assessment');
   const [handoverNotes, setHandoverNotes] = useState('');
   const [busy, setBusy] = useState(false);
+  const [errorMsg, setErrorMsg] = useState('');
 
   const load = async () => {
     const [eqRes, repRes] = await Promise.all([api.getEquipmentList(), api.getReports()]);
@@ -59,8 +60,30 @@ export const ReportsPage: React.FC = () => {
     const a = document.createElement('a');
     a.href = url;
     a.download = `${rep.id}.md`;
+    document.body.appendChild(a);
     a.click();
+    a.remove();
     URL.revokeObjectURL(url);
+  };
+
+  const downloadPdf = async (rep: MaintenanceReport) => {
+    setErrorMsg('');
+    setBusy(true);
+    try {
+      const blob = await api.downloadReportPdfBlob(rep);
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${rep.id}.pdf`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    } catch (err: any) {
+      setErrorMsg(err?.message || 'PDF download failed');
+    } finally {
+      setBusy(false);
+    }
   };
 
   return (
@@ -182,17 +205,23 @@ export const ReportsPage: React.FC = () => {
                   >
                     <FileText className="w-4 h-4" /> Markdown
                   </button>
-                  <a
-                    href={`/api/reports/${encodeURIComponent(activeReport.id)}/pdf`}
-                    target="_blank"
-                    rel="noreferrer"
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void downloadPdf(activeReport)}
                     className="tap-target px-4 py-2 rounded-lg font-semibold text-sm inline-flex items-center gap-1.5"
                     style={{ backgroundColor: 'var(--accent-amber)', color: '#0B1220' }}
                   >
                     <Download className="w-4 h-4" /> Download PDF
-                  </a>
+                  </button>
                 </div>
               </div>
+
+              {errorMsg && (
+                <div role="alert" className="rounded-lg border p-3 text-sm" style={{ borderColor: 'var(--danger)', color: 'var(--danger)' }}>
+                  {errorMsg}
+                </div>
+              )}
 
               <MarkdownBlock content={activeReport.content} />
             </div>
