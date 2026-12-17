@@ -52,6 +52,15 @@ docker compose up --build
 ```
 Open `http://localhost:3000`. Nginx proxies `/api/` and `/uploads/` to the Express container with SSE buffering disabled.
 
+### 5. Vercel (All-in-One Frontend + Serverless API)
+This repository includes `vercel.json` and `api/index.js` for deploying the Vite client (`client/dist`) and Express API (`/api/*`) together on Vercel:
+1. Import `sreehari9789-prog/EquipsenseAI` in Vercel with Root Directory `.`.
+2. Add Environment Variables in Vercel:
+   - `JWT_SECRET` (required)
+   - `MYSQL_HOST`, `MYSQL_PORT`, `MYSQL_USER`, `MYSQL_PASSWORD`, `MYSQL_DATABASE=equipsense` (external MySQL 8+ recommended for persistence across serverless invocations)
+   - `OPENAI_API_KEY` *(optional; leave empty for Local knowledge mode)*
+3. Deploy — `vercel.json` runs `npm run install:all && npm run build` and routes `/api/*` to `api/index.js`.
+
 ## Validation & RAG Evaluation
 
 ```powershell

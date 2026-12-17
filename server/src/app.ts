@@ -38,6 +38,10 @@ const allowedOrigins = new Set([
   'http://localhost:5173',
   'http://127.0.0.1:5173',
 ]);
+if (process.env.VERCEL_URL) allowedOrigins.add(`https://${process.env.VERCEL_URL}`);
+if (process.env.VERCEL_PROJECT_PRODUCTION_URL) {
+  allowedOrigins.add(`https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`);
+}
 
 app.use(
   helmet({
@@ -64,7 +68,9 @@ app.use(express.urlencoded({ extended: true, limit: '4mb' }));
 app.use('/api', apiRateLimiter);
 app.use('/api', optionalAuth);
 
-const uploadsDir = path.resolve(process.cwd(), 'uploads');
+const uploadsDir = process.env.VERCEL
+  ? path.join('/tmp', 'equipsense-uploads')
+  : path.resolve(process.cwd(), 'uploads');
 if (!fs.existsSync(uploadsDir)) fs.mkdirSync(uploadsDir, { recursive: true });
 app.use('/uploads', express.static(uploadsDir));
 

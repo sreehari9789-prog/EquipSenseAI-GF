@@ -27,7 +27,14 @@ telemetryRouter.get('/stream', asyncHandler(async (req, res) => {
   // Send immediate snapshot
   const list = await repo.listEquipment();
   const initial = equipmentId ? list.filter(e => e.id === equipmentId) : list;
+  res.write(`retry: 4000\n`);
   res.write(`event: snapshot\ndata: ${JSON.stringify({ equipment: initial, timestamp: new Date().toISOString() })}\n\n`);
+
+  // On Vercel serverless functions, avoid long-lived open sockets that trigger 504 timeouts; EventSource reconnects on retry interval
+  if (process.env.VERCEL) {
+    res.end();
+    return;
+  }
 
   const onTelemetry = (payload: any) => {
     if (equipmentId && payload?.equipment?.id !== equipmentId) return;

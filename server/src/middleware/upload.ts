@@ -2,7 +2,9 @@ import multer from 'multer';
 import path from 'path';
 import fs from 'fs';
 
-const uploadsRoot = path.resolve(process.cwd(), 'uploads');
+const uploadsRoot = process.env.VERCEL
+  ? path.join('/tmp', 'equipsense-uploads')
+  : path.resolve(process.cwd(), 'uploads');
 if (!fs.existsSync(uploadsRoot)) {
   fs.mkdirSync(uploadsRoot, { recursive: true });
 }
