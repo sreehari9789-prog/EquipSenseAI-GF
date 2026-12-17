@@ -37,7 +37,7 @@ export const ReportsPage: React.FC = () => {
     try {
       const res = await api.generateReport(targetId, reportType);
       setActiveReport(res.report);
-      await load();
+      setReports(prev => [res.report, ...prev.filter(r => r.id !== res.report.id)]);
     } finally {
       setBusy(false);
     }
@@ -48,7 +48,7 @@ export const ReportsPage: React.FC = () => {
     try {
       const res = await api.generateHandover(handoverNotes);
       setActiveReport(res.report);
-      await load();
+      setReports(prev => [res.report, ...prev.filter(r => r.id !== res.report.id)]);
     } finally {
       setBusy(false);
     }
