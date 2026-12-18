@@ -1,14 +1,34 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { CalendarClock, CheckCircle2, DollarSign, ShieldAlert } from 'lucide-react';
+import { CalendarClock, CheckCircle2, DollarSign, Lock, ShieldAlert, Unlock } from 'lucide-react';
+import { NextStepCard } from '../components/NextStepCard.js';
+import { getNextSuggestion } from '../flow/orchestrator.js';
+import { useGuidedFlow } from '../hooks/useGuidedFlow.js';
+import { useVoice } from '../hooks/useVoice.js';
 import { api } from '../lib/api.js';
+import { useAppStore } from '../lib/store.js';
 
 export const SchedulePage: React.FC = () => {
+  const { applyCaseUpdate } = useAppStore();
+  const { activeCase, goToStep } = useGuidedFlow();
+  const voice = useVoice();
+
   const [recommendations, setRecommendations] = useState<any[]>([]);
   const [viewMode, setViewMode] = useState<'list' | 'gantt'>('list');
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [message, setMessage] = useState('');
+
+  // Guided case schedule + LOTO gate state
+  const [caseLotoSteps, setCaseLotoSteps] = useState<string[]>([]);
+  const [casePpeItems, setCasePpeItems] = useState<string[]>([]);
+  const [lotoChecks, setLotoChecks] = useState<boolean[]>([]);
+  const [ppeChecks, setPpeChecks] = useState<boolean[]>([]);
+  const [zeroEnergy, setZeroEnergy] = useState(false);
+  const [signLotoNow, setSignLotoNow] = useState(false);
+  const [targetDate, setTargetDate] = useState('');
+  const [caseBusy, setCaseBusy] = useState(false);
+  const [caseError, setCaseError] = useState('');
 
   const load = async () => {
     setLoading(true);
@@ -24,6 +44,62 @@ export const SchedulePage: React.FC = () => {
     void load();
   }, []);
 
+  useEffect(() => {
+    if (!activeCase || !activeCase.equipment) return;
+    api.getCaseSchedule(activeCase.id)
+      .then(res => {
+        applyCaseUpdate(res.case);
+        setCaseLotoSteps(res.lotoSteps || []);
+        setCasePpeItems(res.ppeItems || []);
+        setLotoChecks((res.lotoSteps || []).map(() => Boolean(res.case.schedule?.lotoSignedOff)));
+        setPpeChecks((res.ppeItems || []).map(() => Boolean(res.case.schedule?.lotoSignedOff)));
+        setZeroEnergy(Boolean(res.case.schedule?.lotoSignedOff));
+        if (res.case.schedule?.recommendedDate) {
+          setTargetDate(res.case.schedule.recommendedDate);
+        }
+      })
+      .catch(err => setCaseError(err?.message || 'Unable to load case schedule'));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeCase?.id, activeCase?.equipment?.id, activeCase?.diagnosis?.faults?.length]);
+
+  const handleApproveCaseSchedule = async () => {
+    if (!activeCase) return;
+    setCaseBusy(true);
+    setCaseError('');
+    setMessage('');
+    try {
+      const res = await api.approveCaseSchedule(activeCase.id, {
+        recommendedDate: targetDate || activeCase.schedule?.recommendedDate,
+        signLoto: signLotoNow,
+        lotoSteps: caseLotoSteps.map((step, i) => ({ step, verified: Boolean(lotoChecks[i]) })),
+        ppeItems: casePpeItems.map((item, i) => ({ item, checked: Boolean(ppeChecks[i]) })),
+        zeroEnergyVerified: zeroEnergy,
+      });
+      applyCaseUpdate(res.case);
+      setMessage(
+        `Approved schedule & created Work Order ${res.workOrder.id}${res.safetyChecklist ? ` (LOTO Signed: ${res.safetyChecklist.id})` : ''}.`,
+      );
+      voice.speak('Parts will be needed. Open spare parts?');
+      await load();
+    } catch (err: any) {
+      setCaseError(err?.message || 'Failed to approve schedule');
+    } finally {
+      setCaseBusy(false);
+    }
+  };
+
+  useEffect(() => {
+    const onVoiceAction = (e: Event) => {
+      const detail = (e as CustomEvent).detail;
+      if (detail?.type === 'approve_schedule') {
+        void handleApproveCaseSchedule();
+      }
+    };
+    window.addEventListener('equipsense:voice-action', onVoiceAction);
+    return () => window.removeEventListener('equipsense:voice-action', onVoiceAction);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeCase?.id, targetDate, signLotoNow, zeroEnergy]);
+
   const approveOrder = async (equipmentId: string) => {
     setBusyId(equipmentId);
     setMessage('');
@@ -38,11 +114,16 @@ export const SchedulePage: React.FC = () => {
     }
   };
 
+  const sched = activeCase?.schedule;
+  const nextSuggestion = getNextSuggestion(activeCase, 'schedule');
+
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="font-display text-3xl md:text-[44px] font-bold">Predictive Scheduler & RUL</h1>
+          <h1 className="font-display text-3xl md:text-[44px] font-bold">
+            {activeCase ? 'Step 4 · Predictive Schedule & LOTO Gate' : 'Predictive Scheduler & RUL'}
+          </h1>
           <p className="text-[16px]" style={{ color: 'var(--muted)' }}>
             Risk-ranked assets with Remaining Useful Life (RUL) confidence bands and Downtime Cost Calculator (Sample Data).
           </p>
@@ -66,6 +147,176 @@ export const SchedulePage: React.FC = () => {
           </button>
         </div>
       </div>
+
+      {/* Active Case Predictive Schedule & Inline LOTO Gate */}
+      {activeCase && activeCase.equipment && sched && (
+        <section className="bp-card p-5 space-y-5 border-2" style={{ borderColor: 'var(--accent-amber)' }}>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <div className="font-mono text-xs uppercase" style={{ color: 'var(--accent-teal)' }}>
+                Active Case {activeCase.id} · {activeCase.equipment.name} ({activeCase.equipment.id})
+              </div>
+              <h2 className="font-display text-2xl font-bold">
+                {activeCase.diagnosis?.faults?.[0]?.name || 'Recommended Maintenance Window'}
+              </h2>
+            </div>
+            <span
+              className="font-mono text-xs font-bold uppercase px-3 py-1.5 rounded border"
+              style={{
+                borderColor: sched.urgency === 'critical' ? 'var(--danger)' : 'var(--accent-amber)',
+                color: sched.urgency === 'critical' ? 'var(--danger)' : 'var(--accent-amber)',
+              }}
+            >
+              Urgency: {sched.urgency}
+            </span>
+          </div>
+
+          <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            <div className="rounded-lg border p-3.5" style={{ borderColor: 'var(--line)', backgroundColor: 'var(--panel-elevated)' }}>
+              <div className="font-mono text-xs uppercase" style={{ color: 'var(--muted)' }}>Condition Score</div>
+              <div className="font-mono text-2xl font-bold mt-1">{sched.conditionScore} / 100</div>
+            </div>
+            <div className="rounded-lg border p-3.5" style={{ borderColor: 'var(--line)', backgroundColor: 'var(--panel-elevated)' }}>
+              <div className="font-mono text-xs uppercase" style={{ color: 'var(--muted)' }}>RUL Countdown</div>
+              <div className="font-mono text-2xl font-bold mt-1" style={{ color: 'var(--accent-amber)' }}>
+                ~{sched.rul} days
+              </div>
+              {sched.confidenceBand && (
+                <div className="font-mono text-xs" style={{ color: 'var(--muted)' }}>
+                  Band: {sched.confidenceBand.lowDays}–{sched.confidenceBand.highDays}d
+                </div>
+              )}
+            </div>
+            <div className="rounded-lg border p-3.5" style={{ borderColor: 'var(--line)', backgroundColor: 'var(--panel-elevated)' }}>
+              <label className="block font-mono text-xs uppercase" style={{ color: 'var(--muted)' }}>
+                Recommended Date
+                <input
+                  type="date"
+                  value={targetDate || sched.recommendedDate}
+                  onChange={e => setTargetDate(e.target.value)}
+                  className="mt-1 w-full rounded border px-2.5 py-1 text-sm font-mono"
+                  style={{ borderColor: 'var(--line)', backgroundColor: 'var(--panel)', color: 'var(--text)' }}
+                />
+              </label>
+            </div>
+            {sched.downtimeComparison && (
+              <div className="rounded-lg border p-3.5" style={{ borderColor: 'var(--line)', backgroundColor: 'var(--panel-elevated)' }}>
+                <div className="font-mono text-xs uppercase" style={{ color: 'var(--muted)' }}>Fail vs Fix Comparison</div>
+                <div className="font-mono text-lg font-bold mt-1" style={{ color: 'var(--accent-teal)' }}>
+                  Save ${sched.downtimeComparison.netSavings.toLocaleString()}
+                </div>
+                <div className="font-mono text-xs" style={{ color: 'var(--muted)' }}>
+                  Fix ${sched.downtimeComparison.plannedCost} vs Fail ${sched.downtimeComparison.unplannedCost}
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Inline Safety LOTO Gate */}
+          <div className="rounded-xl border p-4 space-y-3" style={{ borderColor: sched.lotoSignedOff ? 'var(--accent-teal)' : 'var(--line)', backgroundColor: 'var(--panel-elevated)' }}>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 font-display text-lg font-bold">
+                {sched.lotoSignedOff ? <Unlock className="w-5 h-5" style={{ color: 'var(--accent-teal)' }} /> : <Lock className="w-5 h-5" style={{ color: 'var(--accent-amber)' }} />}
+                <span>Safety (LOTO) Gate Before In-Progress Execution</span>
+              </div>
+              {!sched.workOrderId && (
+                <label className="inline-flex items-center gap-2 text-sm font-semibold cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={signLotoNow}
+                    onChange={e => setSignLotoNow(e.target.checked)}
+                  />
+                  <span>Sign LOTO & move Work Order to In Progress</span>
+                </label>
+              )}
+            </div>
+
+            {(signLotoNow || sched.lotoSignedOff) && (
+              <div className="grid md:grid-cols-2 gap-4 pt-2">
+                <div className="space-y-1.5">
+                  <div className="font-mono text-xs uppercase" style={{ color: 'var(--accent-amber)' }}>LOTO Isolation Steps</div>
+                  {caseLotoSteps.map((step, i) => (
+                    <label key={i} className="flex items-start gap-2 text-sm cursor-pointer">
+                      <input
+                        type="checkbox"
+                        disabled={Boolean(sched.lotoSignedOff)}
+                        checked={Boolean(lotoChecks[i])}
+                        onChange={e => setLotoChecks(prev => prev.map((v, idx) => (idx === i ? e.target.checked : v)))}
+                        className="mt-1"
+                      />
+                      <span>{step}</span>
+                    </label>
+                  ))}
+                </div>
+                <div className="space-y-1.5">
+                  <div className="font-mono text-xs uppercase" style={{ color: 'var(--accent-teal)' }}>Mandatory PPE & Zero Energy</div>
+                  {casePpeItems.map((item, i) => (
+                    <label key={i} className="flex items-start gap-2 text-sm cursor-pointer">
+                      <input
+                        type="checkbox"
+                        disabled={Boolean(sched.lotoSignedOff)}
+                        checked={Boolean(ppeChecks[i])}
+                        onChange={e => setPpeChecks(prev => prev.map((v, idx) => (idx === i ? e.target.checked : v)))}
+                        className="mt-1"
+                      />
+                      <span>{item}</span>
+                    </label>
+                  ))}
+                  <label className="flex items-center gap-2 text-sm font-bold pt-1 cursor-pointer" style={{ color: 'var(--danger)' }}>
+                    <input
+                      type="checkbox"
+                      disabled={Boolean(sched.lotoSignedOff)}
+                      checked={zeroEnergy}
+                      onChange={e => setZeroEnergy(e.target.checked)}
+                    />
+                    <span>Zero-Energy Try-Test Verified (0.0 V / 0.0 bar)</span>
+                  </label>
+                </div>
+              </div>
+            )}
+          </div>
+
+          {caseError && (
+            <div role="alert" className="rounded-lg border px-4 py-2.5 text-sm" style={{ borderColor: 'var(--danger)', color: 'var(--danger)' }}>
+              {caseError}
+            </div>
+          )}
+
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            {sched.workOrderId ? (
+              <div className="flex flex-wrap items-center gap-3 text-sm font-semibold" style={{ color: 'var(--accent-teal)' }}>
+                <CheckCircle2 className="w-5 h-5" />
+                <span>
+                  Work Order <strong>{sched.workOrderId}</strong> approved ({sched.lotoSignedOff ? 'LOTO Signed · In Progress' : 'Scheduled · LOTO pending'}).
+                </span>
+                <Link to={`/safety?equipmentId=${encodeURIComponent(activeCase.equipment.id)}&workOrderId=${encodeURIComponent(sched.workOrderId)}`} className="underline" style={{ color: 'var(--accent-amber)' }}>
+                  Open Safety Center →
+                </Link>
+              </div>
+            ) : (
+              <button
+                type="button"
+                disabled={caseBusy}
+                onClick={() => void handleApproveCaseSchedule()}
+                className="tap-target px-5 py-2.5 rounded-lg font-semibold text-sm inline-flex items-center gap-2"
+                style={{ backgroundColor: 'var(--accent-amber)', color: '#0B1220' }}
+              >
+                <CheckCircle2 className="w-4 h-4" />
+                <span>{caseBusy ? 'Approving Work Order…' : 'Approve Schedule & Create Work Order'}</span>
+              </button>
+            )}
+          </div>
+
+          {nextSuggestion && sched.workOrderId && (
+            <NextStepCard
+              title={nextSuggestion.title}
+              reason={nextSuggestion.reason}
+              continueLabel="Open Spare Parts"
+              onContinue={() => void goToStep('parts')}
+            />
+          )}
+        </section>
+      )}
 
       {message && (
         <div role="status" className="rounded-lg border px-4 py-3 text-[15px]" style={{ borderColor: 'var(--accent-teal)', backgroundColor: 'var(--panel)', color: 'var(--accent-teal)' }}>
@@ -99,12 +350,10 @@ export const SchedulePage: React.FC = () => {
                     </div>
                   </div>
                   <div className="col-span-6 relative h-7 rounded bg-black/25 border overflow-hidden" style={{ borderColor: 'var(--line)' }}>
-                    {/* Confidence band */}
                     <div
                       className="absolute top-1.5 bottom-1.5 rounded opacity-30"
                       style={{ left: `${(low / 90) * 100}%`, width: `${Math.max(4, ((high - low) / 90) * 100)}%`, backgroundColor: barColor }}
                     />
-                    {/* Expected RUL bar */}
                     <div
                       className="h-full rounded-l flex items-center px-2 font-mono text-xs font-bold text-[#0B1220]"
                       style={{ width: `${Math.max(10, (days / 90) * 100)}%`, backgroundColor: barColor }}
@@ -140,7 +389,6 @@ export const SchedulePage: React.FC = () => {
                   <p className="text-[15px]" style={{ color: 'var(--muted)' }}>{rec.rationale}</p>
                 </div>
 
-                {/* RUL Countdown & Cost Calculator */}
                 <div className="lg:col-span-4 grid grid-cols-2 gap-3">
                   <div className="rounded-lg border p-3" style={{ borderColor: 'var(--line)', backgroundColor: 'var(--panel-elevated)' }}>
                     <div className="font-mono text-xs uppercase flex items-center gap-1" style={{ color: 'var(--muted)' }}>

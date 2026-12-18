@@ -122,6 +122,126 @@ export interface MaintenanceReport {
   created_at: string;
 }
 
+export type FlowStep = 'copilot' | 'image' | 'diagnosis' | 'schedule' | 'parts' | 'report';
+export type CaseStatus = 'open' | 'in_progress' | 'completed';
+
+export interface CaseTranscriptEntry {
+  id: string;
+  role: 'user' | 'assistant';
+  text: string;
+  timestamp: string;
+}
+
+export interface CaseImageRecord {
+  id: string;
+  case_id: string;
+  url: string;
+  thumb: string;
+  notes: string;
+  mime_type: string;
+  size_bytes: number;
+  uploaded_at: string;
+}
+
+export interface CaseDiagnosisFault {
+  name: string;
+  confidence: number;
+  evidence: string;
+  causes: string[];
+  actions: string[];
+  imageIndex?: number;
+}
+
+export interface CasePartRecord {
+  id: string;
+  case_id: string;
+  part_id: string;
+  partNo: string;
+  name: string;
+  qty: number;
+  stock: number;
+  cost: number;
+  leadTimeDays: number;
+  fitsSchedule: boolean;
+  supplier?: string;
+  locationBin?: string;
+  selected: boolean;
+  poNumber?: string | null;
+}
+
+export interface CaseTimelineEvent {
+  id: string;
+  step: FlowStep;
+  action: string;
+  summary: string;
+  timestamp: string;
+}
+
+export interface MaintenanceCase {
+  id: string;
+  user_id: string;
+  user_name?: string;
+  createdAt: string;
+  updatedAt: string;
+  status: CaseStatus;
+  currentStep: FlowStep;
+  completedSteps: FlowStep[];
+  staleSteps: FlowStep[];
+  equipment: {
+    id: string;
+    name: string;
+    type: string;
+    status?: string;
+    location?: string;
+  } | null;
+  transcript: CaseTranscriptEntry[];
+  language: 'en' | 'hi' | 'ta';
+  symptoms: string[];
+  urgency: 'low' | 'medium' | 'high' | 'critical';
+  copilotAnswer: {
+    text: string;
+    steps: string[];
+    warnings: string[];
+    citations: Citation[];
+    confidence: number;
+    mode?: 'openai' | 'local-knowledge';
+    insufficientEvidence?: boolean;
+    nextSuggestion?: string;
+  } | null;
+  images: CaseImageRecord[];
+  diagnosis: {
+    mode: 'openai-vision' | 'local-checklist';
+    faults: CaseDiagnosisFault[];
+    checklist?: string[];
+    checkedItems?: string[];
+    warnings: string[];
+    citations: Citation[];
+    summary?: string;
+  } | null;
+  schedule: {
+    conditionScore: number;
+    rul: number;
+    confidenceBand?: { lowDays: number; highDays: number };
+    recommendedDate: string;
+    urgency: 'low' | 'medium' | 'high' | 'critical';
+    workOrderId: string | null;
+    lotoSignedOff?: boolean;
+    safetyChecklistId?: string | null;
+    downtimeComparison?: { plannedCost: number; unplannedCost: number; netSavings: number };
+  } | null;
+  parts: CasePartRecord[];
+  partsConfirmed?: boolean;
+  purchaseRequestId?: string | null;
+  report: {
+    id: string;
+    url: string;
+    markdownUrl?: string;
+    title?: string;
+    createdAt?: string;
+  } | null;
+  timeline: CaseTimelineEvent[];
+}
+
 async function request<T>(url: string, options: RequestInit = {}): Promise<T> {
   const token = useAppStore.getState().token;
   const headers = new Headers(options.headers || {});
@@ -360,4 +480,99 @@ export const api = {
   // Voice options & server audio fallback
   getVoiceOptions: () => request<any>('/api/voice/options'),
   transcribeAudio: (formData: FormData) => request<any>('/api/voice/transcribe', { method: 'POST', body: formData }),
+
+  // Guided Maintenance Cases
+  listCases: () => request<{ cases: MaintenanceCase[] }>('/api/cases'),
+  createCase: (payload?: { language?: string; equipmentId?: string }) =>
+    request<{ case: MaintenanceCase; photoTips: string[] }>('/api/cases', {
+      method: 'POST',
+      body: JSON.stringify(payload || {}),
+    }),
+  getCase: (id: string) =>
+    request<{ case: MaintenanceCase; photoTips: string[] }>(`/api/cases/${encodeURIComponent(id)}`),
+  patchCase: (id: string, payload: Record<string, unknown>) =>
+    request<{ case: MaintenanceCase; photoTips: string[] }>(`/api/cases/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }),
+  extractCase: (id: string, payload: { transcript: string; language?: string; equipmentId?: string }) =>
+    request<{
+      case: MaintenanceCase;
+      needsClarification: boolean;
+      clarificationQuestion: string | null;
+      candidates: Equipment[];
+      mode: 'openai' | 'local-knowledge';
+    }>(`/api/cases/${encodeURIComponent(id)}/extract`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  uploadCaseImages: (id: string, formData: FormData) =>
+    request<{ case: MaintenanceCase; uploadedImages: CaseImageRecord[]; photoTips: string[] }>(
+      `/api/cases/${encodeURIComponent(id)}/images`,
+      { method: 'POST', body: formData },
+    ),
+  updateCaseImageNote: (id: string, imageId: string, notes: string) =>
+    request<{ case: MaintenanceCase }>(
+      `/api/cases/${encodeURIComponent(id)}/images/${encodeURIComponent(imageId)}`,
+      { method: 'PATCH', body: JSON.stringify({ notes }) },
+    ),
+  deleteCaseImage: (id: string, imageId: string) =>
+    request<{ case: MaintenanceCase }>(
+      `/api/cases/${encodeURIComponent(id)}/images/${encodeURIComponent(imageId)}`,
+      { method: 'DELETE' },
+    ),
+  diagnoseCase: (id: string, payload?: { checkedChecklistItems?: string[]; symptoms?: string }) =>
+    request<{ case: MaintenanceCase; photoTips: string[] }>(
+      `/api/cases/${encodeURIComponent(id)}/diagnose`,
+      { method: 'POST', body: JSON.stringify(payload || {}) },
+    ),
+  getCaseSchedule: (id: string) =>
+    request<{ case: MaintenanceCase; lotoSteps: string[]; ppeItems: string[] }>(
+      `/api/cases/${encodeURIComponent(id)}/schedule`,
+    ),
+  approveCaseSchedule: (id: string, payload: Record<string, unknown>) =>
+    request<{ case: MaintenanceCase; workOrder: WorkOrder; steps: WorkOrderStep[]; safetyChecklist: any }>(
+      `/api/cases/${encodeURIComponent(id)}/schedule`,
+      { method: 'POST', body: JSON.stringify(payload) },
+    ),
+  getCaseParts: (id: string) =>
+    request<{
+      case: MaintenanceCase;
+      catalogParts: SparePart[];
+      hasLeadTimeConflict: boolean;
+      daysUntilSchedule: number;
+      suggestion: string | null;
+    }>(`/api/cases/${encodeURIComponent(id)}/parts`),
+  confirmCaseParts: (id: string, payload: { parts: { id?: string; part_id: string; qty: number; selected?: boolean }[]; createPurchaseRequest?: boolean }) =>
+    request<{ case: MaintenanceCase; purchaseRequestId: string | null; totalCost: number }>(
+      `/api/cases/${encodeURIComponent(id)}/parts`,
+      { method: 'POST', body: JSON.stringify(payload) },
+    ),
+  generateCaseReport: (id: string) =>
+    request<{ case: MaintenanceCase; report: MaintenanceReport; pdfUrl: string; markdown: string }>(
+      `/api/cases/${encodeURIComponent(id)}/report`,
+      { method: 'POST' },
+    ),
+  async downloadCasePdfBlob(id: string): Promise<Blob> {
+    const token = useAppStore.getState().token;
+    const res = await fetch(`/api/cases/${encodeURIComponent(id)}/report/pdf`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    });
+    if (!res.ok) {
+      if (res.status === 401) useAppStore.getState().logout();
+      throw new Error((await res.text()) || 'Failed to download Case PDF');
+    }
+    return res.blob();
+  },
+  async downloadCaseMarkdownBlob(id: string): Promise<Blob> {
+    const token = useAppStore.getState().token;
+    const res = await fetch(`/api/cases/${encodeURIComponent(id)}/report/markdown`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    });
+    if (!res.ok) {
+      if (res.status === 401) useAppStore.getState().logout();
+      throw new Error((await res.text()) || 'Failed to download Case Markdown');
+    }
+    return res.blob();
+  },
 };

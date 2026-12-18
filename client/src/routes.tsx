@@ -6,6 +6,7 @@ import { AssetTwinPage } from './pages/AssetTwin.js';
 import { CommandPage } from './pages/Command.js';
 import { CopilotPage } from './pages/Copilot.js';
 import { DiagnosisPage } from './pages/Diagnosis.js';
+import { ImageInspectionPage } from './pages/ImageInspection.js';
 import { KnowledgePage } from './pages/Knowledge.js';
 import { LoginPage } from './pages/Login.js';
 import { ReportsPage } from './pages/Reports.js';
@@ -35,6 +36,7 @@ export const AppRoutes: React.FC = () => (
       <Route path="/" element={<CommandPage />} />
       <Route path="/copilot" element={<CopilotPage />} />
       <Route path="/chatbot" element={<CopilotPage />} />
+      <Route path="/image" element={<ImageInspectionPage />} />
       <Route path="/diagnosis" element={<DiagnosisPage />} />
       <Route path="/schedule" element={<SchedulePage />} />
       <Route path="/scheduler" element={<SchedulePage />} />

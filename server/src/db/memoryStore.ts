@@ -1,6 +1,8 @@
 import {
   AlertRecord,
   AuditLogEntry,
+  CaseImageRecord,
+  CasePartRecord,
   ChatMessageRecord,
   ChatSession,
   Equipment,
@@ -8,6 +10,7 @@ import {
   FeedbackRecord,
   KbChunk,
   KbDocument,
+  MaintenanceCase,
   MaintenanceReport,
   SafetyChecklist,
   SparePart,
@@ -34,6 +37,9 @@ export const memoryStore = {
   reports: new Map<string, MaintenanceReport>(),
   safetyChecklists: new Map<string, SafetyChecklist>(),
   auditLog: [] as AuditLogEntry[],
+  cases: new Map<string, MaintenanceCase>(),
+  caseImages: new Map<string, CaseImageRecord[]>(),
+  caseParts: new Map<string, CasePartRecord[]>(),
 };
 
 export function clearMemoryStore(): void {
@@ -53,4 +59,7 @@ export function clearMemoryStore(): void {
   memoryStore.reports.clear();
   memoryStore.safetyChecklists.clear();
   memoryStore.auditLog = [];
+  memoryStore.cases.clear();
+  memoryStore.caseImages.clear();
+  memoryStore.caseParts.clear();
 }

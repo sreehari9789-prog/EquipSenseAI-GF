@@ -180,7 +180,7 @@ export const AssetTwinPage: React.FC = () => {
 
         {/* RUL + Trend Chart */}
         <div className="lg:col-span-6 bp-card p-5 space-y-4">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="font-display text-xl font-bold">Telemetry Trend & RUL Projection</h2>
             <span className="font-mono text-sm font-bold" style={{ color: 'var(--accent-amber)' }}>
               RUL ~{detail.rul.estimatedDaysRemaining}d ({detail.rul.confidenceBand.lowDays}–{detail.rul.confidenceBand.highDays}d)

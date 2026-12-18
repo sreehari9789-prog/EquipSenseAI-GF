@@ -3,6 +3,7 @@ import bcrypt from 'bcryptjs';
 import { z } from 'zod';
 import { repo } from '../db/repository.js';
 import { AuthenticatedRequest, requireAuth, signToken } from '../middleware/auth.js';
+import { authLoginRateLimiter } from '../middleware/rateLimit.js';
 import { asyncHandler, validateBody } from '../middleware/validate.js';
 
 export const authRouter = Router();
@@ -27,7 +28,7 @@ authRouter.get('/demo-accounts', asyncHandler(async (_req, res) => {
   });
 }));
 
-authRouter.post('/login', validateBody(loginSchema), asyncHandler(async (req, res) => {
+authRouter.post('/login', authLoginRateLimiter, validateBody(loginSchema), asyncHandler(async (req, res) => {
   const { email, password, demoRole } = req.body as z.infer<typeof loginSchema>;
 
   let user;

@@ -35,6 +35,14 @@ export const RepairWizardModal: React.FC<RepairWizardModalProps> = ({
     }
   }, [existingWorkOrder, equipmentId]);
 
+  React.useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+
   const initializeWizard = async () => {
     setBusy(true);
     setError('');

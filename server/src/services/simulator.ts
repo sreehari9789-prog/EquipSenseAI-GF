@@ -75,7 +75,29 @@ class TelemetrySimulator extends EventEmitter {
     };
 
     await repo.updateEquipmentLiveMetrics(equipmentId, restored);
-    return (await repo.findEquipment(equipmentId))!;
+    const updatedEq = (await repo.findEquipment(equipmentId))!;
+    const reading: TelemetryReading = {
+      id: `TEL-${updatedEq.id}-${randomUUID().slice(0, 8)}`,
+      equipment_id: updatedEq.id,
+      vibration_mm_s: updatedEq.vibration_mm_s,
+      temperature_c: updatedEq.temperature_c,
+      pressure_bar: updatedEq.pressure_bar,
+      rpm: updatedEq.rpm,
+      current_a: updatedEq.current_a,
+      health_score: updatedEq.health_score,
+      is_anomaly: false,
+      anomaly_score: 0,
+      recorded_at: new Date().toISOString(),
+    };
+    await repo.appendTelemetry(reading);
+    this.emit('telemetry', {
+      equipment: updatedEq,
+      reading,
+      anomaly: { isAnomaly: false, anomalyScore: 0 },
+      alert: null,
+      reset: true,
+    });
+    return updatedEq;
   }
 
   private async stepEquipment(eq: Equipment, forceEmit = false): Promise<{

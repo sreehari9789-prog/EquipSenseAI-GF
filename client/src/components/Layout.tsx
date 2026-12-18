@@ -1,14 +1,19 @@
 import React, { useEffect, useState } from 'react';
-import { NavLink, Outlet, useNavigate } from 'react-router-dom';
+import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { MotionConfig, motion } from 'framer-motion';
 import {
   Activity,
   BookOpen,
   Bot,
   CalendarClock,
+  Camera,
+  Check,
   ClipboardList,
+  History,
   LogOut,
   Menu,
   Package,
+  PlayCircle,
   Settings,
   ShieldAlert,
   Stethoscope,
@@ -17,16 +22,21 @@ import {
   X,
 } from 'lucide-react';
 import { EquipSenseLogo } from '../design/logo.js';
-import { api } from '../lib/api.js';
+import { useGuidedFlow } from '../hooks/useGuidedFlow.js';
+import { api, FlowStep } from '../lib/api.js';
 import { FontSizeOption, useAppStore } from '../lib/store.js';
+import { CaseHistoryModal } from './CaseHistoryModal.js';
+import { FloatingFlowMic } from './FloatingFlowMic.js';
+import { FlowStepper } from './FlowStepper.js';
 
-const NAV_ITEMS = [
+const NAV_ITEMS: { to: string; label: string; icon: React.ElementType; flowStep?: FlowStep }[] = [
   { to: '/', label: 'Command Center', icon: Activity },
-  { to: '/copilot', label: 'AI Copilot', icon: Bot },
-  { to: '/diagnosis', label: 'Fault Diagnosis', icon: Stethoscope },
-  { to: '/schedule', label: 'Predictive Scheduler', icon: CalendarClock },
-  { to: '/spares', label: 'Spare Parts', icon: Package },
-  { to: '/reports', label: 'Reports & PDF', icon: ClipboardList },
+  { to: '/copilot', label: 'AI Copilot', icon: Bot, flowStep: 'copilot' },
+  { to: '/image', label: 'Image Inspection', icon: Camera, flowStep: 'image' },
+  { to: '/diagnosis', label: 'Fault Diagnosis', icon: Stethoscope, flowStep: 'diagnosis' },
+  { to: '/schedule', label: 'Predictive Scheduler', icon: CalendarClock, flowStep: 'schedule' },
+  { to: '/spares', label: 'Spare Parts', icon: Package, flowStep: 'parts' },
+  { to: '/reports', label: 'Reports & PDF', icon: ClipboardList, flowStep: 'report' },
   { to: '/knowledge', label: 'Knowledge Library', icon: BookOpen },
   { to: '/safety', label: 'Safety Center', icon: ShieldAlert },
   { to: '/settings', label: 'Settings & Quality', icon: Settings },
@@ -41,8 +51,11 @@ const FONT_STEPS: { label: string; size: FontSizeOption }[] = [
 
 export const Layout: React.FC = () => {
   const navigate = useNavigate();
+  const location = useLocation();
   const { token, user, theme, fontSize, lastVoiceCaption, setTheme, setFontSize, setLastVoiceCaption, logout } = useAppStore();
+  const { activeCase, caseHistory, refreshCases, startGuidedFlow, busy: flowBusy } = useGuidedFlow();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [showHistory, setShowHistory] = useState(false);
   const [health, setHealth] = useState<{ aiMode: string; dbMode: string; kbChunks: number } | null>(null);
 
   useEffect(() => {
@@ -55,12 +68,17 @@ export const Layout: React.FC = () => {
   useEffect(() => {
     api.getHealth().then(setHealth).catch(() => undefined);
     if (token) {
-      api.getMe().catch(() => {
-        logout();
-        navigate('/login');
-      });
+      api.getMe()
+        .then(() => void refreshCases())
+        .catch(() => {
+          // Only redirect if api.request() cleared token on HTTP 401; ignore transient 429/network errors
+          if (!useAppStore.getState().token) {
+            navigate('/login');
+          }
+        });
     }
-  }, [token, logout, navigate]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [token, navigate]);
 
   const handleLogout = () => {
     logout();
@@ -75,22 +93,42 @@ export const Layout: React.FC = () => {
         style={{ backgroundColor: 'var(--panel)', borderColor: 'var(--line)' }}
         aria-label="Primary navigation"
       >
-        <div className="p-5 border-b" style={{ borderColor: 'var(--line)' }}>
+        <div className="p-5 border-b space-y-3" style={{ borderColor: 'var(--line)' }}>
           <NavLink to="/" className="inline-block">
             <EquipSenseLogo variant="animated" size={40} />
           </NavLink>
+          <button
+            type="button"
+            disabled={flowBusy}
+            onClick={() => void startGuidedFlow()}
+            className="tap-target w-full rounded-lg font-semibold text-[15px] flex items-center justify-center gap-2 px-3 py-2.5 transition hover:opacity-95"
+            style={{ backgroundColor: 'var(--accent-teal)', color: '#0B1220' }}
+          >
+            <PlayCircle className="w-4 h-4 shrink-0" />
+            <span>Start Guided Flow</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowHistory(true)}
+            className="min-h-[38px] w-full rounded-lg border text-xs font-mono font-semibold flex items-center justify-center gap-2 px-2.5 py-1.5"
+            style={{ borderColor: 'var(--line)', backgroundColor: 'var(--panel-elevated)', color: 'var(--text)' }}
+          >
+            <History className="w-3.5 h-3.5" style={{ color: 'var(--accent-amber)' }} />
+            <span>Case History ({caseHistory.length})</span>
+          </button>
         </div>
 
         <nav className="flex-1 p-3 space-y-1 overflow-y-auto">
           {NAV_ITEMS.map(item => {
             const Icon = item.icon;
+            const stepCompleted = item.flowStep ? activeCase?.completedSteps.includes(item.flowStep) : false;
             return (
               <NavLink
                 key={item.to}
                 to={item.to}
                 end={item.to === '/'}
                 className={({ isActive }) =>
-                  `tap-target flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-[16px] font-medium transition border ${
+                  `tap-target flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-lg text-[16px] font-medium transition border ${
                     isActive ? 'font-semibold' : 'border-transparent hover:opacity-90'
                   }`
                 }
@@ -104,8 +142,19 @@ export const Layout: React.FC = () => {
                     : { color: 'var(--text)' }
                 }
               >
-                <Icon className="w-5 h-5 shrink-0" />
-                <span>{item.label}</span>
+                <span className="flex items-center gap-3 min-w-0">
+                  <Icon className="w-5 h-5 shrink-0" />
+                  <span className="truncate">{item.label}</span>
+                </span>
+                {stepCompleted && (
+                  <span
+                    aria-label={`${item.label} completed in active case`}
+                    className="w-5 h-5 rounded-full flex items-center justify-center shrink-0"
+                    style={{ backgroundColor: 'rgba(31, 209, 181, 0.18)', color: 'var(--accent-teal)' }}
+                  >
+                    <Check className="w-3.5 h-3.5" />
+                  </span>
+                )}
               </NavLink>
             );
           })}
@@ -235,23 +284,39 @@ export const Layout: React.FC = () => {
         {/* Mobile Drawer */}
         {mobileMenuOpen && (
           <div className="lg:hidden border-b p-3 space-y-1" style={{ backgroundColor: 'var(--panel)', borderColor: 'var(--line)' }}>
+            <button
+              type="button"
+              onClick={() => {
+                setMobileMenuOpen(false);
+                void startGuidedFlow();
+              }}
+              className="tap-target w-full rounded-lg font-semibold text-[15px] flex items-center justify-center gap-2 px-3 py-2.5 mb-2"
+              style={{ backgroundColor: 'var(--accent-teal)', color: '#0B1220' }}
+            >
+              <PlayCircle className="w-4 h-4" />
+              <span>Start Guided Flow</span>
+            </button>
             {NAV_ITEMS.map(item => {
               const Icon = item.icon;
+              const stepCompleted = item.flowStep ? activeCase?.completedSteps.includes(item.flowStep) : false;
               return (
                 <NavLink
                   key={item.to}
                   to={item.to}
                   end={item.to === '/'}
                   onClick={() => setMobileMenuOpen(false)}
-                  className="tap-target flex items-center gap-3 px-3 py-2.5 rounded-lg text-[16px] font-medium"
+                  className="tap-target flex items-center justify-between gap-3 px-3 py-2.5 rounded-lg text-[16px] font-medium"
                   style={({ isActive }) =>
                     isActive
                       ? { backgroundColor: 'var(--panel-elevated)', color: 'var(--accent-teal)' }
                       : { color: 'var(--text)' }
                   }
                 >
-                  <Icon className="w-5 h-5" />
-                  <span>{item.label}</span>
+                  <span className="flex items-center gap-3">
+                    <Icon className="w-5 h-5" />
+                    <span>{item.label}</span>
+                  </span>
+                  {stepCompleted && <Check className="w-4 h-4" style={{ color: 'var(--accent-teal)' }} />}
                 </NavLink>
               );
             })}
@@ -295,9 +360,21 @@ export const Layout: React.FC = () => {
         )}
 
         <main className="flex-1 p-4 md:p-6 max-w-[1440px] w-full mx-auto">
-          <Outlet />
+          <MotionConfig reducedMotion="user">
+            <FlowStepper onOpenHistory={() => setShowHistory(true)} />
+            <motion.div
+              key={location.pathname}
+              initial={{ opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.16 }}
+            >
+              <Outlet />
+            </motion.div>
+          </MotionConfig>
         </main>
       </div>
+      <FloatingFlowMic />
+      {showHistory && <CaseHistoryModal onClose={() => setShowHistory(false)} />}
     </div>
   );
 };

@@ -5,6 +5,8 @@ import { memoryStore } from './memoryStore.js';
 import {
   AlertRecord,
   AuditLogEntry,
+  CaseImageRecord,
+  CasePartRecord,
   ChatMessageRecord,
   ChatSession,
   Equipment,
@@ -12,6 +14,7 @@ import {
   FeedbackRecord,
   KbChunk,
   KbDocument,
+  MaintenanceCase,
   MaintenanceReport,
   SafetyChecklist,
   SparePart,
@@ -341,6 +344,22 @@ export const repo = {
     return rows.map(r => String(r.part_id));
   },
 
+  async listEquipmentParts(equipmentId: string): Promise<EquipmentPart[]> {
+    if (!mysqlReady) {
+      return memoryStore.equipmentParts.filter(ep => ep.equipment_id === equipmentId);
+    }
+    const [rows] = await pool.query<RowDataPacket[]>(
+      'SELECT equipment_id, part_id, quantity_per_service, notes FROM equipment_parts WHERE equipment_id = ?',
+      [equipmentId],
+    );
+    return (rows as any[]).map(r => ({
+      equipment_id: r.equipment_id,
+      part_id: r.part_id,
+      quantity_per_service: Number(r.quantity_per_service || 1),
+      notes: r.notes || '',
+    }));
+  },
+
   // ---- KNOWLEDGE BASE ----
   async listKbDocuments(): Promise<KbDocument[]> {
     if (!mysqlReady) return Array.from(memoryStore.kbDocuments.values());
@@ -597,5 +616,243 @@ export const repo = {
       ...r,
       details: r.details_json ? (typeof r.details_json === 'string' ? JSON.parse(r.details_json) : r.details_json) : {},
     }));
+  },
+
+  // ---- GUIDED MAINTENANCE CASES ----
+  async listCases(userId?: string, includeAll = false): Promise<MaintenanceCase[]> {
+    if (!mysqlReady) {
+      return Array.from(memoryStore.cases.values())
+        .filter(c => includeAll || !userId || c.user_id === userId)
+        .map(c => ({
+          ...c,
+          images: [...(memoryStore.caseImages.get(c.id) || c.images || [])],
+          parts: [...(memoryStore.caseParts.get(c.id) || c.parts || [])],
+        }))
+        .sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime());
+    }
+
+    const [rows] = includeAll || !userId
+      ? await pool.query<RowDataPacket[]>('SELECT * FROM cases ORDER BY updated_at DESC LIMIT 100')
+      : await pool.query<RowDataPacket[]>('SELECT * FROM cases WHERE user_id = ? ORDER BY updated_at DESC LIMIT 100', [userId]);
+
+    const cases: MaintenanceCase[] = [];
+    for (const r of rows as any[]) {
+      cases.push(await this.hydrateMysqlCaseRow(r));
+    }
+    return cases;
+  },
+
+  async findCaseById(id: string): Promise<MaintenanceCase | undefined> {
+    if (!mysqlReady) {
+      const c = memoryStore.cases.get(id);
+      if (!c) return undefined;
+      return {
+        ...c,
+        images: [...(memoryStore.caseImages.get(c.id) || c.images || [])],
+        parts: [...(memoryStore.caseParts.get(c.id) || c.parts || [])],
+      };
+    }
+    const [rows] = await pool.query<RowDataPacket[]>('SELECT * FROM cases WHERE id = ? LIMIT 1', [id]);
+    if (!rows[0]) return undefined;
+    return this.hydrateMysqlCaseRow(rows[0] as any);
+  },
+
+  async hydrateMysqlCaseRow(r: any): Promise<MaintenanceCase> {
+    const parse = <T,>(val: unknown, fallback: T): T => {
+      if (val === null || val === undefined) return fallback;
+      if (typeof val === 'string') {
+        try {
+          return JSON.parse(val) as T;
+        } catch {
+          return fallback;
+        }
+      }
+      return val as T;
+    };
+
+    const [imgRows] = await pool.query<RowDataPacket[]>('SELECT * FROM case_images WHERE case_id = ? ORDER BY uploaded_at ASC', [r.id]);
+    const [partRows] = await pool.query<RowDataPacket[]>('SELECT * FROM case_parts WHERE case_id = ?', [r.id]);
+
+    return {
+      id: r.id,
+      user_id: r.user_id,
+      user_name: r.user_name || undefined,
+      createdAt: typeof r.created_at === 'string' ? r.created_at : new Date(r.created_at).toISOString(),
+      updatedAt: typeof r.updated_at === 'string' ? r.updated_at : new Date(r.updated_at).toISOString(),
+      status: r.status,
+      currentStep: r.current_step,
+      completedSteps: parse(r.completed_steps_json, []),
+      staleSteps: parse(r.stale_steps_json, []),
+      equipment: parse(r.equipment_json, null),
+      language: r.language || 'en',
+      urgency: r.urgency || 'medium',
+      transcript: parse(r.transcript_json, []),
+      symptoms: parse(r.symptoms_json, []),
+      copilotAnswer: parse(r.copilot_answer_json, null),
+      images: (imgRows as any[]).map(ir => ({
+        id: ir.id,
+        case_id: ir.case_id,
+        url: ir.url,
+        thumb: ir.thumb,
+        notes: ir.notes || '',
+        mime_type: ir.mime_type,
+        size_bytes: Number(ir.size_bytes || 0),
+        uploaded_at: typeof ir.uploaded_at === 'string' ? ir.uploaded_at : new Date(ir.uploaded_at).toISOString(),
+      })),
+      diagnosis: parse(r.diagnosis_json, null),
+      schedule: parse(r.schedule_json, null),
+      parts: (partRows as any[]).map(pr => ({
+        id: pr.id,
+        case_id: pr.case_id,
+        part_id: pr.part_id,
+        partNo: pr.part_no,
+        name: pr.name,
+        qty: Number(pr.qty),
+        stock: Number(pr.stock),
+        cost: Number(pr.cost),
+        leadTimeDays: Number(pr.lead_time_days),
+        fitsSchedule: Boolean(pr.fits_schedule),
+        supplier: pr.supplier || undefined,
+        locationBin: pr.location_bin || undefined,
+        selected: Boolean(pr.selected),
+        poNumber: pr.po_number || null,
+      })),
+      partsConfirmed: Boolean(r.parts_confirmed),
+      purchaseRequestId: r.purchase_request_id || null,
+      report: parse(r.report_json, null),
+      timeline: parse(r.timeline_json, []),
+    };
+  },
+
+  async saveCase(c: MaintenanceCase): Promise<MaintenanceCase> {
+    const saved: MaintenanceCase = {
+      ...c,
+      updatedAt: new Date().toISOString(),
+      images: [...c.images],
+      parts: [...c.parts],
+    };
+    memoryStore.cases.set(saved.id, saved);
+    memoryStore.caseImages.set(saved.id, [...saved.images]);
+    memoryStore.caseParts.set(saved.id, [...saved.parts]);
+
+    if (!mysqlReady) return saved;
+    await pool.query(
+      `INSERT INTO cases (
+        id, user_id, user_name, status, current_step, completed_steps_json, stale_steps_json,
+        equipment_id, equipment_json, language, urgency, transcript_json, symptoms_json,
+        copilot_answer_json, diagnosis_json, schedule_json, parts_confirmed, purchase_request_id,
+        report_json, timeline_json, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ON DUPLICATE KEY UPDATE
+        status = VALUES(status),
+        current_step = VALUES(current_step),
+        completed_steps_json = VALUES(completed_steps_json),
+        stale_steps_json = VALUES(stale_steps_json),
+        equipment_id = VALUES(equipment_id),
+        equipment_json = VALUES(equipment_json),
+        language = VALUES(language),
+        urgency = VALUES(urgency),
+        transcript_json = VALUES(transcript_json),
+        symptoms_json = VALUES(symptoms_json),
+        copilot_answer_json = VALUES(copilot_answer_json),
+        diagnosis_json = VALUES(diagnosis_json),
+        schedule_json = VALUES(schedule_json),
+        parts_confirmed = VALUES(parts_confirmed),
+        purchase_request_id = VALUES(purchase_request_id),
+        report_json = VALUES(report_json),
+        timeline_json = VALUES(timeline_json),
+        updated_at = VALUES(updated_at)`,
+      [
+        saved.id,
+        saved.user_id,
+        saved.user_name || null,
+        saved.status,
+        saved.currentStep,
+        JSON.stringify(saved.completedSteps),
+        JSON.stringify(saved.staleSteps),
+        saved.equipment?.id || null,
+        saved.equipment ? JSON.stringify(saved.equipment) : null,
+        saved.language,
+        saved.urgency,
+        JSON.stringify(saved.transcript),
+        JSON.stringify(saved.symptoms),
+        saved.copilotAnswer ? JSON.stringify(saved.copilotAnswer) : null,
+        saved.diagnosis ? JSON.stringify(saved.diagnosis) : null,
+        saved.schedule ? JSON.stringify(saved.schedule) : null,
+        saved.partsConfirmed ? 1 : 0,
+        saved.purchaseRequestId || null,
+        saved.report ? JSON.stringify(saved.report) : null,
+        JSON.stringify(saved.timeline),
+        toMysqlDateTime(saved.createdAt),
+        toMysqlDateTime(saved.updatedAt),
+      ],
+    );
+    return saved;
+  },
+
+  async addCaseImages(caseId: string, imgs: CaseImageRecord[]): Promise<CaseImageRecord[]> {
+    const existing = memoryStore.caseImages.get(caseId) || [];
+    const next = [...existing, ...imgs];
+    memoryStore.caseImages.set(caseId, next);
+    const parent = memoryStore.cases.get(caseId);
+    if (parent) {
+      memoryStore.cases.set(caseId, { ...parent, images: next, updatedAt: new Date().toISOString() });
+    }
+    if (mysqlReady) {
+      for (const im of imgs) {
+        await pool.query(
+          `INSERT INTO case_images (id, case_id, url, thumb, notes, mime_type, size_bytes, uploaded_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+          [im.id, caseId, im.url, im.thumb, im.notes, im.mime_type, im.size_bytes, toMysqlDateTime(im.uploaded_at)],
+        );
+      }
+    }
+    return next;
+  },
+
+  async updateCaseImageNote(caseId: string, imageId: string, notes: string): Promise<CaseImageRecord[]> {
+    const existing = memoryStore.caseImages.get(caseId) || [];
+    const next = existing.map(im => (im.id === imageId ? { ...im, notes } : im));
+    memoryStore.caseImages.set(caseId, next);
+    const parent = memoryStore.cases.get(caseId);
+    if (parent) memoryStore.cases.set(caseId, { ...parent, images: next, updatedAt: new Date().toISOString() });
+    if (mysqlReady) {
+      await pool.query('UPDATE case_images SET notes = ? WHERE id = ? AND case_id = ?', [notes, imageId, caseId]);
+    }
+    return next;
+  },
+
+  async deleteCaseImage(caseId: string, imageId: string): Promise<CaseImageRecord[]> {
+    const existing = memoryStore.caseImages.get(caseId) || [];
+    const next = existing.filter(im => im.id !== imageId);
+    memoryStore.caseImages.set(caseId, next);
+    const parent = memoryStore.cases.get(caseId);
+    if (parent) memoryStore.cases.set(caseId, { ...parent, images: next, updatedAt: new Date().toISOString() });
+    if (mysqlReady) {
+      await pool.query('DELETE FROM case_images WHERE id = ? AND case_id = ?', [imageId, caseId]);
+    }
+    return next;
+  },
+
+  async replaceCaseParts(caseId: string, parts: CasePartRecord[]): Promise<CasePartRecord[]> {
+    memoryStore.caseParts.set(caseId, [...parts]);
+    const parent = memoryStore.cases.get(caseId);
+    if (parent) memoryStore.cases.set(caseId, { ...parent, parts: [...parts], updatedAt: new Date().toISOString() });
+    if (mysqlReady) {
+      await pool.query('DELETE FROM case_parts WHERE case_id = ?', [caseId]);
+      for (const p of parts) {
+        await pool.query(
+          `INSERT INTO case_parts (
+            id, case_id, part_id, part_no, name, qty, stock, cost, lead_time_days, fits_schedule, supplier, location_bin, selected, po_number
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          [
+            p.id, caseId, p.part_id, p.partNo, p.name, p.qty, p.stock, p.cost,
+            p.leadTimeDays, p.fitsSchedule ? 1 : 0, p.supplier || null, p.locationBin || null,
+            p.selected ? 1 : 0, p.poNumber || null,
+          ],
+        );
+      }
+    }
+    return parts;
   },
 };

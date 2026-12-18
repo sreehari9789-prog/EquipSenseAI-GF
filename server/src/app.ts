@@ -11,6 +11,7 @@ import { errorHandler } from './middleware/error.js';
 import { apiRateLimiter } from './middleware/rateLimit.js';
 import { alertsRouter } from './routes/alerts.js';
 import { authRouter } from './routes/auth.js';
+import { casesRouter } from './routes/cases.js';
 import { feedbackRouter } from './routes/feedback.js';
 import { knowledgeRouter } from './routes/knowledge.js';
 import { maintenanceRouter } from './routes/maintenance.js';
@@ -111,6 +112,7 @@ app.get('/api/health', async (_req, res) => {
 
 // Modular EquipSense AI REST + SSE routes
 app.use('/api/auth', authRouter);
+app.use('/api/cases', casesRouter);
 app.use('/api/maintenance', maintenanceRouter);
 app.use('/api/knowledge', knowledgeRouter);
 app.use('/api/telemetry', telemetryRouter);

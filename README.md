@@ -104,6 +104,25 @@ npm run eval:rag   # Evaluates retrieval hit-rate and groundedness across 30 Q&A
 5. **Shift Handover & PDF:** Open **Reports & PDF**, click **Generate Shift Handover**, preview Markdown, and click **Download PDF**.
 6. **Confidence Gating:** Ask `"How do I bake a sourdough bread loaf?"` in AI Copilot and verify it politely declines to guess because it is not in the manuals.
 
+## Guided Maintenance Flow Architecture
+
+The **Guided Maintenance Flow** unifies all maintenance stages around a single persisted `MaintenanceCase` object (`cases`, `case_images`, `case_parts` tables + `memoryStore` fallback + Zustand `localStorage` mirror) managed by `orchestratorReducer` (`client/src/flow/orchestrator.ts`) and `/api/cases*` REST endpoints:
+
+1. **Step 1 — AI Copilot (`/copilot`):** Voice Orb captures speech (or editable text), extracts `{ equipment, symptoms, urgency }` via `POST /api/cases/:id/extract` (asks *"Which machine is this?"* with tappable machine cards if unclear), answers strictly from seeded manuals, and prompts to open Image Inspection.
+2. **Step 2 — Image Input (`/image`):** Mobile camera capture and desktop drag-and-drop with client-side canvas compression, spoken/typed annotation notes, machine-specific photo tips, and multi-image upload (`POST /api/cases/:id/images`).
+3. **Step 3 — Fault Diagnosis (`/diagnosis`):** Multimodal vision analysis (or interactive Guided Inspection Checklist in Local Knowledge Mode) via `POST /api/cases/:id/diagnose`, highlighting safety warnings first, confidence %, and cited manual sections.
+4. **Step 4 — Predictive Schedule (`/schedule`):** Combines fault severity + RUL countdown + downtime economics (`GET /api/cases/:id/schedule`), with inline Lockout/Tagout (LOTO) sign-off gate and Work Order creation (`POST /api/cases/:id/schedule`).
+5. **Step 5 — Spare Parts (`/spares`):** Auto-matches fault-specific spare parts (`GET /api/cases/:id/parts`) with bin stock, cost, and scheduled-date lead-time checks, editable BOM quantities, and Purchase Request creation (`POST /api/cases/:id/parts`).
+6. **Step 6 — Case Report & Export (`/reports`):** Compiles complete Case Report with photos, diagnosis, citations, work order/LOTO status, parts BOM cost, and signature block (`POST /api/cases/:id/report`), plus read-aloud and PDF/Markdown download.
+
+## 2-Minute Guided Flow Demo Script
+
+1. **Sign In & Launch (0:00–0:20):** Open `http://localhost:3000`, click a Demo Role (`Arjun Nair — technician`), and click **Start Guided Flow** on the Command Center (or top of sidebar).
+2. **Voice Intake (0:20–0:45):** Speak or enter *"The compressor is making a loud noise and getting hot"*. Inspect extracted asset `C-202`, symptoms, safety warnings, manual citations, and click **Open Image Inspection** (or say *"Yes"* / *"Continue"*).
+3. **Capture & Multimodal Triage (0:45–1:15):** Upload or snap a fault area photo with a note (e.g., *"Oil mist near cooler fins"*), advance to **Fault Diagnosis**, tick a guided visual observation in Local Knowledge Mode, and recompute ranked probable faults.
+4. **Schedule + LOTO + Spare Parts (1:15–1:40):** Click **Continue** to **Predictive Schedule**, inspect RUL & net savings, sign the inline LOTO gate + create Work Order, then open **Spare Parts** to verify stock vs lead time and click **Create Purchase Request**.
+5. **Final PDF Report & Voice Controls (1:40–2:00):** Advance to **Case Report**, preview the compiled report (also saved in the **Reports** history), click **Download PDF**, and refresh mid-flow to confirm seamless case persistence.
+
 ## Screenshots
 
-Verified end-to-end in live browser inspection covering Command Center, Digital Twin fault simulation, AI Copilot streaming & refusal gating, Fault Diagnosis, Predictive Scheduler, Safety Center LOTO gate, and Shift Handover PDF export.
+Verified end-to-end in live browser inspection covering Command Center, Guided Maintenance Flow (Copilot -> Images -> Diagnosis -> Schedule/LOTO -> Spare Parts -> Case PDF), Digital Twin fault simulation, Knowledge Library, and Settings AI Quality dashboard.

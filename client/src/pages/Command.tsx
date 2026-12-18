@@ -5,7 +5,9 @@ import {
   Activity,
   ArrowRight,
   Flame,
+  History,
   Mic,
+  PlayCircle,
   QrCode,
   RefreshCw,
   Send,
@@ -13,10 +15,12 @@ import {
   Wrench,
 } from 'lucide-react';
 import { AlertTicker } from '../components/AlertTicker.js';
+import { CaseHistoryModal } from '../components/CaseHistoryModal.js';
 import { HealthRing } from '../components/HealthRing.js';
 import { QrAssetModal } from '../components/QrAssetModal.js';
 import { ExplodedHeroMachine } from '../design/MachineArt/ExplodedHeroMachine.js';
 import { MachineIllustration } from '../design/MachineArt/MachineIllustration.js';
+import { useGuidedFlow } from '../hooks/useGuidedFlow.js';
 import { useTelemetrySSE } from '../hooks/useSSE.js';
 import { AlertItem, api, Equipment, WorkOrder } from '../lib/api.js';
 import { useAppStore } from '../lib/store.js';
@@ -24,12 +28,14 @@ import { useAppStore } from '../lib/store.js';
 export const CommandPage: React.FC = () => {
   const navigate = useNavigate();
   const { setSelectedEquipmentId } = useAppStore();
+  const { startGuidedFlow, activeCase, resumeCase, caseHistory, busy: flowBusy } = useGuidedFlow();
   const [equipment, setEquipment] = useState<Equipment[]>([]);
   const [workOrders, setWorkOrders] = useState<WorkOrder[]>([]);
   const [alerts, setAlerts] = useState<AlertItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [quickPrompt, setQuickPrompt] = useState('');
   const [qrAsset, setQrAsset] = useState<Equipment | null>(null);
+  const [showHistory, setShowHistory] = useState(false);
   const [busyFaultId, setBusyFaultId] = useState<string | null>(null);
   const [toast, setToast] = useState('');
 
@@ -131,8 +137,41 @@ export const CommandPage: React.FC = () => {
             Plant Command Center
           </h1>
           <p className="text-[17px]" style={{ color: 'var(--muted)' }}>
-            Click any hotspot on the exploded blueprint assembly to ask the Copilot, inspect risk-ranked assets, or trigger a live bearing failure simulation.
+            Speak a fault once in Copilot and let the Guided Flow walk you through Photos, Diagnosis, Schedule, Spare Parts, and Case PDF—or inspect any asset twin below.
           </p>
+
+          <div className="flex flex-wrap items-center gap-2.5">
+            <button
+              type="button"
+              disabled={flowBusy}
+              onClick={() => void startGuidedFlow()}
+              className="tap-target px-5 py-2.5 rounded-lg font-semibold text-[16px] inline-flex items-center gap-2 shadow-sm"
+              style={{ backgroundColor: 'var(--accent-teal)', color: '#0B1220' }}
+            >
+              <PlayCircle className="w-5 h-5" />
+              <span>Start Guided Flow</span>
+            </button>
+            {activeCase && (
+              <button
+                type="button"
+                onClick={() => void resumeCase(activeCase, true)}
+                className="tap-target px-4 py-2.5 rounded-lg border font-semibold text-[15px] inline-flex items-center gap-2"
+                style={{ borderColor: 'var(--accent-amber)', color: 'var(--accent-amber)' }}
+              >
+                <span>Resume Case #{activeCase.id}</span>
+                <ArrowRight className="w-4 h-4" />
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setShowHistory(true)}
+              className="tap-target px-4 py-2.5 rounded-lg border font-semibold text-[15px] inline-flex items-center gap-2"
+              style={{ borderColor: 'var(--line)', color: 'var(--text)' }}
+            >
+              <History className="w-4 h-4" />
+              <span>Cases ({caseHistory.length})</span>
+            </button>
+          </div>
 
           {/* Quick Ask Copilot Bar */}
           <form onSubmit={handleQuickCopilot} className="flex flex-col sm:flex-row gap-2.5">
@@ -340,6 +379,7 @@ export const CommandPage: React.FC = () => {
           onClose={() => setQrAsset(null)}
         />
       )}
+      {showHistory && <CaseHistoryModal onClose={() => setShowHistory(false)} />}
     </div>
   );
 };

@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
+import type { MaintenanceCase } from './api.js';
 
 export type ThemeMode = 'dark' | 'light';
 export type FontSizeOption = 15 | 17 | 19 | 22;
@@ -37,6 +38,11 @@ interface AppState {
   setHandsFreeMode: (on: boolean) => void;
   setSelectedEquipmentId: (id: string) => void;
   setLastVoiceCaption: (caption: string) => void;
+  activeCase: MaintenanceCase | null;
+  caseHistory: MaintenanceCase[];
+  setActiveCase: (c: MaintenanceCase | null) => void;
+  setCaseHistory: (list: MaintenanceCase[]) => void;
+  applyCaseUpdate: (c: MaintenanceCase) => void;
 }
 
 export const useAppStore = create<AppState>()(
@@ -53,9 +59,11 @@ export const useAppStore = create<AppState>()(
       handsFreeMode: false,
       selectedEquipmentId: 'P-101',
       lastVoiceCaption: '',
+      activeCase: null,
+      caseHistory: [],
 
       setAuth: (token, user) => set({ token, user }),
-      logout: () => set({ token: null, user: null }),
+      logout: () => set({ token: null, user: null, activeCase: null, caseHistory: [] }),
       setTheme: theme => {
         document.documentElement.setAttribute('data-theme', theme);
         if (theme === 'dark') document.documentElement.classList.add('dark');
@@ -73,6 +81,18 @@ export const useAppStore = create<AppState>()(
       setHandsFreeMode: handsFreeMode => set({ handsFreeMode }),
       setSelectedEquipmentId: selectedEquipmentId => set({ selectedEquipmentId }),
       setLastVoiceCaption: lastVoiceCaption => set({ lastVoiceCaption }),
+      setActiveCase: activeCase =>
+        set(state => ({
+          activeCase,
+          selectedEquipmentId: activeCase?.equipment?.id || state.selectedEquipmentId,
+        })),
+      setCaseHistory: caseHistory => set({ caseHistory }),
+      applyCaseUpdate: updated =>
+        set(state => ({
+          activeCase: updated,
+          selectedEquipmentId: updated.equipment?.id || state.selectedEquipmentId,
+          caseHistory: [updated, ...state.caseHistory.filter(i => i.id !== updated.id)].slice(0, 30),
+        })),
     }),
     {
       name: 'equipsense-control-room-v2',
@@ -87,6 +107,7 @@ export const useAppStore = create<AppState>()(
         noisyFloorMode: state.noisyFloorMode,
         handsFreeMode: state.handsFreeMode,
         selectedEquipmentId: state.selectedEquipmentId,
+        activeCase: state.activeCase,
       }),
     },
   ),

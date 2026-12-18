@@ -233,15 +233,15 @@ export const SafetyPage: React.FC = () => {
                   className="rounded-lg border p-3.5 flex flex-wrap items-center justify-between gap-3"
                   style={{ borderColor: wo.safety_signed_off ? 'var(--accent-teal)' : 'var(--danger)', backgroundColor: 'var(--panel-elevated)' }}
                 >
-                  <div className="min-w-0 flex-1">
-                    <div className="font-mono text-xs flex items-center gap-2">
+                  <div className="min-w-[170px] flex-1">
+                    <div className="font-mono text-xs flex flex-wrap items-center gap-2">
                       <span style={{ color: 'var(--accent-teal)' }}>{wo.id}</span>
                       <span>· {wo.equipment_name || wo.equipment_id}</span>
                       <span className="uppercase" style={{ color: 'var(--muted)' }}>({wo.status})</span>
                     </div>
                     <div className="font-semibold text-[15px]">{wo.title}</div>
                   </div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
                     {wo.safety_signed_off ? (
                       <span className="font-mono text-xs px-2 py-1 rounded border inline-flex items-center gap-1" style={{ borderColor: 'var(--accent-teal)', color: 'var(--accent-teal)' }}>
                         <Unlock className="w-3.5 h-3.5" /> Signed

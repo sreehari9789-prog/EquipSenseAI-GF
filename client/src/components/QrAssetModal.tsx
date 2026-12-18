@@ -20,6 +20,14 @@ export const QrAssetModal: React.FC<QrAssetModalProps> = ({ equipmentId, equipme
       .catch(() => undefined);
   }, [fullUrl]);
 
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70" role="dialog" aria-modal="true" aria-label="Equipment QR tag">
       <div className="bp-card w-full max-w-sm p-6 text-center space-y-4">

@@ -262,3 +262,123 @@ export interface AuditLogEntry {
   details: Record<string, unknown>;
   created_at: string;
 }
+
+export type FlowStep = 'copilot' | 'image' | 'diagnosis' | 'schedule' | 'parts' | 'report';
+export type CaseStatus = 'open' | 'in_progress' | 'completed';
+
+export interface CaseTranscriptEntry {
+  id: string;
+  role: 'user' | 'assistant';
+  text: string;
+  timestamp: string;
+}
+
+export interface CaseImageRecord {
+  id: string;
+  case_id: string;
+  url: string;
+  thumb: string;
+  notes: string;
+  mime_type: string;
+  size_bytes: number;
+  uploaded_at: string;
+}
+
+export interface CaseDiagnosisFault {
+  name: string;
+  confidence: number;
+  evidence: string;
+  causes: string[];
+  actions: string[];
+  imageIndex?: number;
+}
+
+export interface CasePartRecord {
+  id: string;
+  case_id: string;
+  part_id: string;
+  partNo: string;
+  name: string;
+  qty: number;
+  stock: number;
+  cost: number;
+  leadTimeDays: number;
+  fitsSchedule: boolean;
+  supplier?: string;
+  locationBin?: string;
+  selected: boolean;
+  poNumber?: string | null;
+}
+
+export interface CaseTimelineEvent {
+  id: string;
+  step: FlowStep;
+  action: string;
+  summary: string;
+  timestamp: string;
+}
+
+export interface MaintenanceCase {
+  id: string;
+  user_id: string;
+  user_name?: string;
+  createdAt: string;
+  updatedAt: string;
+  status: CaseStatus;
+  currentStep: FlowStep;
+  completedSteps: FlowStep[];
+  staleSteps: FlowStep[];
+  equipment: {
+    id: string;
+    name: string;
+    type: EquipmentType;
+    status?: EquipmentStatus;
+    location?: string;
+  } | null;
+  transcript: CaseTranscriptEntry[];
+  language: 'en' | 'hi' | 'ta';
+  symptoms: string[];
+  urgency: 'low' | 'medium' | 'high' | 'critical';
+  copilotAnswer: {
+    text: string;
+    steps: string[];
+    warnings: string[];
+    citations: Citation[];
+    confidence: number;
+    mode?: 'openai' | 'local-knowledge';
+    insufficientEvidence?: boolean;
+    nextSuggestion?: string;
+  } | null;
+  images: CaseImageRecord[];
+  diagnosis: {
+    mode: 'openai-vision' | 'local-checklist';
+    faults: CaseDiagnosisFault[];
+    checklist?: string[];
+    checkedItems?: string[];
+    warnings: string[];
+    citations: Citation[];
+    summary?: string;
+  } | null;
+  schedule: {
+    conditionScore: number;
+    rul: number;
+    confidenceBand?: { lowDays: number; highDays: number };
+    recommendedDate: string;
+    urgency: 'low' | 'medium' | 'high' | 'critical';
+    workOrderId: string | null;
+    lotoSignedOff?: boolean;
+    safetyChecklistId?: string | null;
+    downtimeComparison?: { plannedCost: number; unplannedCost: number; netSavings: number };
+  } | null;
+  parts: CasePartRecord[];
+  partsConfirmed?: boolean;
+  purchaseRequestId?: string | null;
+  report: {
+    id: string;
+    url: string;
+    markdownUrl?: string;
+    title?: string;
+    createdAt?: string;
+  } | null;
+  timeline: CaseTimelineEvent[];
+}

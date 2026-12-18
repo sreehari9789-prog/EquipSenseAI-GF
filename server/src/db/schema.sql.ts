@@ -243,4 +243,61 @@ export const SCHEMA_STATEMENTS: string[] = [
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     INDEX idx_audit_created (created_at)
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+
+  `CREATE TABLE IF NOT EXISTS cases (
+    id VARCHAR(48) PRIMARY KEY,
+    user_id VARCHAR(48) NOT NULL,
+    user_name VARCHAR(160) NULL,
+    status ENUM('open', 'in_progress', 'completed') NOT NULL DEFAULT 'open',
+    current_step VARCHAR(32) NOT NULL DEFAULT 'copilot',
+    completed_steps_json JSON NOT NULL,
+    stale_steps_json JSON NOT NULL,
+    equipment_id VARCHAR(32) NULL,
+    equipment_json JSON NULL,
+    language VARCHAR(16) NOT NULL DEFAULT 'en',
+    urgency ENUM('low', 'medium', 'high', 'critical') NOT NULL DEFAULT 'medium',
+    transcript_json JSON NOT NULL,
+    symptoms_json JSON NOT NULL,
+    copilot_answer_json JSON NULL,
+    diagnosis_json JSON NULL,
+    schedule_json JSON NULL,
+    parts_confirmed TINYINT(1) NOT NULL DEFAULT 0,
+    purchase_request_id VARCHAR(64) NULL,
+    report_json JSON NULL,
+    timeline_json JSON NOT NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    INDEX idx_cases_user (user_id),
+    INDEX idx_cases_updated (updated_at)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+
+  `CREATE TABLE IF NOT EXISTS case_images (
+    id VARCHAR(48) PRIMARY KEY,
+    case_id VARCHAR(48) NOT NULL,
+    url VARCHAR(500) NOT NULL,
+    thumb VARCHAR(500) NOT NULL,
+    notes TEXT NOT NULL,
+    mime_type VARCHAR(80) NOT NULL,
+    size_bytes INT NOT NULL DEFAULT 0,
+    uploaded_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    INDEX idx_ci_case (case_id)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+
+  `CREATE TABLE IF NOT EXISTS case_parts (
+    id VARCHAR(48) PRIMARY KEY,
+    case_id VARCHAR(48) NOT NULL,
+    part_id VARCHAR(48) NOT NULL,
+    part_no VARCHAR(64) NOT NULL,
+    name VARCHAR(180) NOT NULL,
+    qty INT NOT NULL DEFAULT 1,
+    stock INT NOT NULL DEFAULT 0,
+    cost DECIMAL(10,2) NOT NULL DEFAULT 0,
+    lead_time_days INT NOT NULL DEFAULT 2,
+    fits_schedule TINYINT(1) NOT NULL DEFAULT 1,
+    supplier VARCHAR(140) NULL,
+    location_bin VARCHAR(64) NULL,
+    selected TINYINT(1) NOT NULL DEFAULT 1,
+    po_number VARCHAR(64) NULL,
+    INDEX idx_cp_case (case_id)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
 ];

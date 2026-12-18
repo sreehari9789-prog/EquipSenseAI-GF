@@ -11,6 +11,15 @@ export type VoiceCommandIntent =
   | { type: 'next_step' }
   | { type: 'repeat_step' }
   | { type: 'stop_speaking' }
+  | { type: 'flow_next' }
+  | { type: 'flow_back' }
+  | { type: 'flow_skip' }
+  | { type: 'flow_take_photo' }
+  | { type: 'flow_upload_photo' }
+  | { type: 'flow_approve_schedule' }
+  | { type: 'flow_confirm_parts' }
+  | { type: 'flow_generate_report' }
+  | { type: 'flow_new_case' }
   | { type: 'query'; text: string };
 
 const LANG_TO_BCP47: Record<LanguageCode, string> = {
@@ -25,11 +34,38 @@ export function parseVoiceIntent(rawText: string): VoiceCommandIntent {
   if (/^(stop|stop speaking|be quiet|silence|cancel)\b/.test(lower)) {
     return { type: 'stop_speaking' };
   }
-  if (/^(next|next step|continue)\b/.test(lower)) {
-    return { type: 'next_step' };
-  }
   if (/^(repeat|repeat step|say again)\b/.test(lower)) {
     return { type: 'repeat_step' };
+  }
+  if (/^(start new case|new case|restart flow|restart case)\b/.test(lower)) {
+    return { type: 'flow_new_case' };
+  }
+  if (/^(go back|previous step|back)\b/.test(lower)) {
+    return { type: 'flow_back' };
+  }
+  if (/^(skip|skip step|skip this)\b/.test(lower)) {
+    return { type: 'flow_skip' };
+  }
+  if (/\b(take photo|open camera|take a photo|camera capture)\b/.test(lower)) {
+    return { type: 'flow_take_photo' };
+  }
+  if (/\b(upload photo|open image|image inspection|upload image)\b/.test(lower)) {
+    return { type: 'flow_upload_photo' };
+  }
+  if (/\b(approve schedule|confirm schedule|approve work order)\b/.test(lower)) {
+    return { type: 'flow_approve_schedule' };
+  }
+  if (/\b(confirm parts|confirm spares|confirm order list|order parts)\b/.test(lower)) {
+    return { type: 'flow_confirm_parts' };
+  }
+  if (/\b(generate report|compile report|create report|export report)\b/.test(lower)) {
+    return { type: 'flow_generate_report' };
+  }
+  if (/^(next step)\b/.test(lower)) {
+    return { type: 'next_step' };
+  }
+  if (/^(next|continue|yes|yes continue|proceed)\b/.test(lower)) {
+    return { type: 'flow_next' };
   }
   if (/\bopen diagnosis\b|\bgo to diagnosis\b|\bfault diagnosis\b/.test(lower)) {
     return { type: 'navigate', path: '/diagnosis', label: 'Fault Diagnosis' };
@@ -230,7 +266,8 @@ export function useVoice(options?: {
         if (intent.type === 'stop_speaking') {
           stopSpeaking();
         } else if (intent.type === 'next_step') {
-          nextStep();
+          if (stepQueue.length > 0) nextStep();
+          else onIntentRef.current?.({ type: 'flow_next' });
         } else if (intent.type === 'repeat_step') {
           repeatStep();
         } else if (!noisyFloorMode || intent.type !== 'query') {
